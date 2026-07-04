@@ -759,6 +759,29 @@ def _sweep_specs():
         ("reg_curv", {}, True,
          {"regularity_weighting": "curvature", "regularity_weighting_strength": 1.0}, 52),
     ]
+    # --- Item E validation (anti-element-death / measure-floor lever). The
+    # donut_measure sweep showed boosting the measure weight to 4 essentially
+    # removes the donut's over-optimization (rel 0.89 -> 0.02). These sweeps test
+    # the three open questions before adopting it as a default change: (1) does it
+    # generalize to the OTHER severe manifolds (klein / rp2 / raw anisotropic
+    # torus); (2) what does it COST the simple / clean manifolds where the default
+    # balance is already near-optimal (circle / sphere2 / clifford); (3) is it
+    # sampling-invariant (donut, measure 1 vs 4, across n_points). All at the
+    # ShapeDiscoverLite balance [measure, 0, 0, reg=10] (geometry/topology off), so
+    # a boosted measure here IS a higher default Lite measure weight. Same measure
+    # grid as donut_measure, extended up to 8.
+    _measures = (0.5, 1.0, 2.0, 4.0, 8.0)
+    _mspec = lambda m: {"loss_weights": [m, 0, 0, 10]}
+    klein_measure = [(m, {}, True, _mspec(m), 52) for m in _measures]
+    rp2_measure = [(m, {}, True, _mspec(m), 52) for m in _measures]
+    aniso_measure = [(m, {}, False, _mspec(m), 52) for m in _measures]  # RAW
+    circle_measure = [(m, {}, True, _mspec(m), 12) for m in _measures]
+    sphere2_measure = [(m, {}, True, _mspec(m), 24) for m in _measures]
+    clifford_measure = [(m, {}, True, _mspec(m), 52) for m in _measures]
+    donut_nsweep_m1 = [(n, {"n": n}, True, {"loss_weights": [1, 0, 0, 10]}, 52)
+                       for n in (1500, 3000, 6000)]
+    donut_nsweep_m4 = [(n, {"n": n}, True, {"loss_weights": [4, 0, 0, 10]}, 52)
+                       for n in (1500, 3000, 6000)]
     return {
         "donut_r2": ("torus", "r2", donut_r2),
         "donut_sampling": ("torus", "sampling", donut_sampling),
@@ -770,6 +793,14 @@ def _sweep_specs():
         "density_donut": ("torus", "density_power", density_donut),
         "density_circle": ("circle", "density_power", density_circle),
         "curv_donut": ("torus", "curv_weighting", curv_donut),
+        "klein_measure": ("klein_bottle", "measure_weight", klein_measure),
+        "rp2_measure": ("rp2", "measure_weight", rp2_measure),
+        "aniso_measure": ("anisotropic_torus", "measure_weight", aniso_measure),
+        "circle_measure": ("circle", "measure_weight", circle_measure),
+        "sphere2_measure": ("sphere2", "measure_weight", sphere2_measure),
+        "clifford_measure": ("clifford_torus", "measure_weight", clifford_measure),
+        "donut_nsweep_m1": ("torus", "n_points", donut_nsweep_m1),
+        "donut_nsweep_m4": ("torus", "n_points", donut_nsweep_m4),
     }
 
 
