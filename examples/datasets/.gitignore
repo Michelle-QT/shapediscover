@@ -5,3 +5,9 @@ mnist_*.npy
 fashion_mnist_*.npy
 cifar10_*.npy
 _torchvision_cache/
+
+# Large / auxiliary datasets not tracked in the repo
+mice_protein_no_NaN.csv
+seurat_normalized.csv
+table.txt
+rat_brain/toremb_X.npy

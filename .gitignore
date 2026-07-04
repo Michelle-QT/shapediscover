@@ -13,3 +13,7 @@ external_code/
 
 # macOS
 .DS_Store
+
+# Exploratory / scratch notebooks (kept out of the repo; see project TODO)
+examples/other notebooks/
+examples/other_analyses*.ipynb
