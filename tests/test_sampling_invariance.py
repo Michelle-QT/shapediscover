@@ -88,6 +88,39 @@ def test_none_and_per_edge_match_manual_formulas():
     assert abs(got_per_edge - got_none) / got_none > 0.1
 
 
+def test_per_edge_unit_matches_manual_and_differs_from_per_edge():
+    # per_edge_unit is the ÷ d^2 gradient normalization with a UNIT edge measure:
+    # drop w_ij, average over edges. On UMAP (w_ij != 1) it differs from per_edge.
+    pytest.importorskip("torch")
+    X = _flat_torus(300, 4)
+    graph = graph_from_pointcloud(X, n_neighbors=10, algorithm="umap", random_state=4)
+    cob, w, d = graph.coboundary_matrix_and_edge_weights()
+    n_cover = 6
+    pou_np = _random_pou(n_cover, X.shape[0], seed=5)
+    dphi = (cob @ pou_np.T).T
+    n_edges = w.shape[0]
+    manual_unit = float(((dphi / d) ** 2).sum() / (n_edges * n_cover))
+
+    got_unit = _reg_loss(graph, pou_np, "per_edge_unit")
+    got_per_edge = _reg_loss(graph, pou_np, "per_edge")
+    assert got_unit == pytest.approx(manual_unit, rel=1e-5)
+    # UMAP membership weights are not uniform, so dropping them changes the loss
+    assert abs(got_unit - got_per_edge) / got_per_edge > 0.05
+
+
+def test_per_edge_and_unit_coincide_on_unweighted_graph():
+    # on an unweighted (knn) graph every w_ij == 1, so per_edge (÷ total_weight)
+    # and per_edge_unit (÷ n_edges) are the same loss.
+    pytest.importorskip("torch")
+    X = _flat_torus(300, 6)
+    graph = graph_from_pointcloud(X, n_neighbors=10, algorithm="knn")
+    _, w, _ = graph.coboundary_matrix_and_edge_weights()
+    assert np.allclose(w, 1.0)  # unweighted
+    pou_np = _random_pou(6, X.shape[0], seed=7)
+    assert _reg_loss(graph, pou_np, "per_edge") == pytest.approx(
+        _reg_loss(graph, pou_np, "per_edge_unit"), rel=1e-6)
+
+
 def test_per_edge_requires_distances_and_validates_value():
     pytest.importorskip("torch")
     from shapediscover.fuzzy_cover import FuzzyCoverLossFunction

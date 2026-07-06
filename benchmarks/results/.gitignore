@@ -16,6 +16,9 @@
 # Sampling-invariance (item 2, Idea C): the early-stop n-invariance tables
 # backing the "per_edge does not rescue early stop" result, tracked deliverables.
 !early_stop_invariance_*.csv
+# Sampling-invariance (item 2 follow-up): the recovery scoreboard across the full
+# recovering set with both metrics (quotient + bar-dominance), tracked deliverable.
+!recovery_scoreboard_*.csv
 
 # Diagnostic reports / figures are regenerable scratch output.
 diagnostics/

@@ -1,0 +1,16 @@
+manifold,intrinsic_dim,betti_sum,aniso,curv,n_cover,n_points,measure_w,reg_w,seed,peak_iteration,peak_recovery,final_recovery,abs_severity,rel_severity,over_optimizes,n_active_peak,n_active_final,d_active,d_pr,d_strong_tri,d_strong_edge,strong_tri_peak,strong_tri_final,sweep,knob,knob_value,reg_norm,graph_algo,cknn_weighted
+clifford_torus,2,4,0,0,52,3000,1,10,0,60,0.657,0.414,0.24300000000000005,0.36986301369863017,1,51,35,-16,-1.2820634272282954,-17,-40,85,68,clifford_graph_cknnw,reg_w,10.0,none,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,10,1,180,0.59,0.508,0.08199999999999996,0.13898305084745757,1,37,34,-3,-0.4291221978903952,-15,-14,83,68,clifford_graph_cknnw,reg_w,10.0,none,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,10,2,200,0.662,0.44,0.22200000000000003,0.3353474320241692,1,34,31,-3,-0.37908826997948175,-12,-13,59,47,clifford_graph_cknnw,reg_w,10.0,none,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,0.25,0,200,0.215,0.139,0.07599999999999998,0.3534883720930232,1,42,38,-4,-1.2543250229075085,13,2,61,74,clifford_graph_cknnw,reg_w,0.25,per_edge,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,0.25,1,240,0.192,0.189,0.0030000000000000027,0.015625000000000014,0,35,34,-1,-0.317838388594728,-9,-11,87,78,clifford_graph_cknnw,reg_w,0.25,per_edge,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,0.25,2,120,0.013,0.01,0.002999999999999999,0.23076923076923073,0,46,36,-10,-5.874619508962464,13,-21,60,73,clifford_graph_cknnw,reg_w,0.25,per_edge,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,1.0,0,200,0.262,0.228,0.034,0.1297709923664122,0,28,23,-5,-3.7036580816876317,-108,-66,243,135,clifford_graph_cknnw,reg_w,1.0,per_edge,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,1.0,1,120,0.279,0.184,0.09500000000000003,0.3405017921146954,1,40,26,-14,-10.616692135234128,-227,-132,391,164,clifford_graph_cknnw,reg_w,1.0,per_edge,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,1.0,2,220,0.18,0.032,0.148,0.8222222222222222,1,28,23,-5,-2.1515552961671958,-47,-32,193,146,clifford_graph_cknnw,reg_w,1.0,per_edge,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,2.0,0,100,0.318,0.0,0.318,1.0,1,36,16,-20,-11.64694874756065,-1499,-394,1639,140,clifford_graph_cknnw,reg_w,2.0,per_edge,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,2.0,1,140,0.237,0.0,0.237,1.0,1,33,22,-11,-6.968958138511958,-1674,-318,2262,588,clifford_graph_cknnw,reg_w,2.0,per_edge,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,2.0,2,140,0.258,0.022,0.23600000000000002,0.9147286821705427,1,34,25,-9,-6.692104038553154,-892,-233,1234,342,clifford_graph_cknnw,reg_w,2.0,per_edge,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,4.0,0,80,0.257,0.0,0.257,1.0,1,47,16,-31,-4.586926133090515,-13729,-460,22100,8371,clifford_graph_cknnw,reg_w,4.0,per_edge,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,4.0,1,120,0.395,0.237,0.15800000000000003,0.4000000000000001,1,41,20,-21,-2.682999819744971,-9024,-188,22100,13076,clifford_graph_cknnw,reg_w,4.0,per_edge,cknn,1
+clifford_torus,2,4,0,0,52,3000,1,4.0,2,60,0.078,0.0,0.078,1.0,1,49,21,-28,-4.12476935492429,-18762,-703,22100,3338,clifford_graph_cknnw,reg_w,4.0,per_edge,cknn,1

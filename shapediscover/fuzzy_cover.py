@@ -90,17 +90,31 @@ class FuzzyCoverLossFunction:
         # global ``density_normalize_power`` (÷ bandwidth**power) which used a
         # single scalar and overcorrected. Requires per-edge distances on the graph
         # (build it with graph_from_pointcloud).
+        #
+        # "per_edge_unit" is the same ÷ d_ij**2 gradient normalization but with a
+        # UNIT edge measure: it drops the graph's edge weights ``w_ij`` from the
+        # regularity term, using ``((phi_i - phi_j) / d_ij)**2`` averaged uniformly
+        # over edges. On the default UMAP graph the membership weight ``w_ij``
+        # already decays with distance, so "per_edge" (w_ij / d_ij**2) double-counts
+        # distance; "per_edge_unit" removes that double-count, using UMAP only for
+        # connectivity (which edges exist), and is the exact ``|grad phi|**2``
+        # estimator with a uniform edge measure. On an unweighted graph
+        # (algorithm="knn"/"cknn") ``w_ij`` is already 1, so "per_edge" and
+        # "per_edge_unit" coincide there.
         self._inv_edge_dist_sq = None
-        if regularity_normalization not in ("none", "per_edge"):
+        self._reg_unit_measure = regularity_normalization == "per_edge_unit"
+        self._n_edges = int(len(edge_weights_numpy))
+        if regularity_normalization not in ("none", "per_edge", "per_edge_unit"):
             raise ValueError(
-                "regularity_normalization must be 'none' or 'per_edge'; "
-                f"got {regularity_normalization!r}"
+                "regularity_normalization must be 'none', 'per_edge', or "
+                f"'per_edge_unit'; got {regularity_normalization!r}"
             )
-        if regularity_normalization == "per_edge":
+        if regularity_normalization in ("per_edge", "per_edge_unit"):
             if edge_distances_numpy is None:
                 raise ValueError(
-                    "regularity_normalization='per_edge' requires per-edge "
-                    "distances on the graph; build it with graph_from_pointcloud."
+                    f"regularity_normalization={regularity_normalization!r} requires "
+                    "per-edge distances on the graph; build it with "
+                    "graph_from_pointcloud."
                 )
             # clip to avoid division by zero on coincident points (rare); such
             # edges carry ~no gradient signal anyway.
@@ -219,16 +233,24 @@ class FuzzyCoverLossFunction:
 
     def _regularization_loss(self, pou):
         n_pou_functions = pou.shape[0]
-        edge_penalty = torch.pow(pou @ self._coboundary_matrix.T, 2) * self._edge_weights
+        squared_diff = torch.pow(pou @ self._coboundary_matrix.T, 2)
+        if self._reg_unit_measure:
+            # UNIT edge measure: drop w_ij (no membership), normalize by the edge
+            # count. Removes the UMAP-membership distance double-count (see __init__).
+            edge_penalty = squared_diff
+            normalizer = self._n_edges
+        else:
+            edge_penalty = squared_diff * self._edge_weights
+            normalizer = self._total_edge_weight
         if self._inv_edge_dist_sq is not None:
-            # per-edge Dirichlet normalization: ÷ d_ij**2, so the penalty is
-            # w_ij ((phi_i - phi_j) / d_ij)**2 ~ w_ij |grad phi|**2 (see __init__).
+            # per-edge Dirichlet normalization: ÷ d_ij**2, so the penalty estimates
+            # |grad phi|**2 (weighted by w_ij, or uniform if unit measure; see __init__).
             edge_penalty = edge_penalty * self._inv_edge_dist_sq
         if self._regularity_edge_weight is not None:
             # curvature redistribution: reweight each edge (budget preserved)
             edge_penalty = edge_penalty * self._regularity_edge_weight
         return self._dirichlet_scale * torch.sum(edge_penalty) / (
-            self._total_edge_weight * n_pou_functions
+            normalizer * n_pou_functions
         )
 
 

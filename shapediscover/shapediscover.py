@@ -175,12 +175,15 @@ class ShapeDiscover(TransformerMixin, BaseEstimator):
         regularity_weighting: str = "uniform",
         regularity_weighting_strength: float = 1.0,
         # per-edge normalization of the regularity (Dirichlet) loss: "none"
-        # (default, historical) or "per_edge" (divide each edge penalty by
-        # d_ij**2, so it estimates |grad phi|**2). "per_edge" is the
-        # sampling-invariant form: the loss value is ~flat across the sample size
-        # n and the neighbor count k, and density-free at intrinsic dim 2. It is a
-        # local per-edge normalization, distinct from the refuted global
-        # density_normalize_power (÷ bandwidth**power).
+        # (default, historical), "per_edge" (divide each edge penalty by d_ij**2,
+        # so it estimates w_ij |grad phi|**2), or "per_edge_unit" (same ÷ d_ij**2
+        # but with a UNIT edge measure, dropping the graph weights w_ij so the
+        # UMAP membership's own distance decay is not double-counted; uses UMAP
+        # for connectivity only). "per_edge" is the sampling-invariant form: the
+        # loss value is ~flat across the sample size n and the neighbor count k,
+        # and density-free at intrinsic dim 2. Both are local per-edge
+        # normalizations, distinct from the refuted global density_normalize_power
+        # (÷ bandwidth**power).
         regularity_normalization: str = "none",
         # base map onto the simplex: "softmax" (dense nerve) or "sparsemax"
         # (compact-support cover, sparse nerve)

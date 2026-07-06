@@ -827,6 +827,36 @@ def _sweep_specs():
     klein_nsweep_pe = _nsweep_pe(_NS, 52, _PE_RSTAR["klein_bottle"])
     rp2_nsweep_off = _nsweep_off(_NS_RP2, 52)
     rp2_nsweep_pe = _nsweep_pe(_NS_RP2, 52, _PE_RSTAR["rp2"])
+    # --- per_edge across graph SUBSTRATES (item 2 follow-up) ---
+    # per_edge on UMAP membership double-counts distance (membership already decays
+    # with d, then we divide by d^2). Test whether a non-double-counting substrate
+    # rescues recovery: knn/cknn are unweighted (w=1, so per_edge is the pure
+    # |grad phi|^2 estimator), cknn_weighted is a raw self-tuned kernel (per_edge =
+    # the theory's self-tuned kNN Dirichlet), and per_edge_unit drops the UMAP
+    # membership (connectivity only). Each spec: the substrate's own un-normalized
+    # baseline (r=10, none) plus a per_edge r-sweep, so recovery is judged against
+    # THAT graph's ceiling, not UMAP's. Anchor on clifford (uniform flat T^2).
+    _pe_r_grid = (0.25, 1.0, 2.0, 4.0)
+    def _graph_pe_sweep(graph_extra, pe_norm, ncov, n, prep=True):
+        rows = [(10.0, {"n": n}, prep,
+                 {**graph_extra, "loss_weights": [1, 0, 0, 10]}, ncov)]  # baseline
+        rows += [(r, {"n": n}, prep,
+                  {**graph_extra, "loss_weights": [1, 0, 0, r],
+                   "regularity_normalization": pe_norm}, ncov)
+                 for r in _pe_r_grid]
+        return rows
+    clifford_graph_knn = _graph_pe_sweep({"graph_algorithm": "knn"},
+                                         "per_edge", 52, 3000)
+    clifford_graph_cknn = _graph_pe_sweep({"graph_algorithm": "cknn"},
+                                          "per_edge", 52, 3000)
+    clifford_graph_cknnw = _graph_pe_sweep(
+        {"graph_algorithm": "cknn", "cknn_weighted": True}, "per_edge", 52, 3000)
+    clifford_graph_umap_unit = _graph_pe_sweep({}, "per_edge_unit", 52, 3000)
+    donut_graph_knn = _graph_pe_sweep({"graph_algorithm": "knn"},
+                                      "per_edge", 52, 3000)
+    donut_graph_cknnw = _graph_pe_sweep(
+        {"graph_algorithm": "cknn", "cknn_weighted": True}, "per_edge", 52, 3000)
+    donut_graph_umap_unit = _graph_pe_sweep({}, "per_edge_unit", 52, 3000)
     return {
         "donut_r2": ("torus", "r2", donut_r2),
         "donut_sampling": ("torus", "sampling", donut_sampling),
@@ -858,6 +888,14 @@ def _sweep_specs():
         "klein_nsweep_pe": ("klein_bottle", "n_points", klein_nsweep_pe),
         "rp2_nsweep_off": ("rp2", "n_points", rp2_nsweep_off),
         "rp2_nsweep_pe": ("rp2", "n_points", rp2_nsweep_pe),
+        "clifford_graph_knn": ("clifford_torus", "reg_w", clifford_graph_knn),
+        "clifford_graph_cknn": ("clifford_torus", "reg_w", clifford_graph_cknn),
+        "clifford_graph_cknnw": ("clifford_torus", "reg_w", clifford_graph_cknnw),
+        "clifford_graph_umap_unit": ("clifford_torus", "reg_w",
+                                     clifford_graph_umap_unit),
+        "donut_graph_knn": ("torus", "reg_w", donut_graph_knn),
+        "donut_graph_cknnw": ("torus", "reg_w", donut_graph_cknnw),
+        "donut_graph_umap_unit": ("torus", "reg_w", donut_graph_umap_unit),
     }
 
 
@@ -897,10 +935,12 @@ def diagnose_severity_sweep(spec_name, *, knn, seeds, n_max_iter=250,
         # record the actual loss weights when the sweep varies them
         mw = extra["loss_weights"][0] if extra and "loss_weights" in extra else 1
         rw = extra["loss_weights"][3] if extra and "loss_weights" in extra else 10
-        # record the regularity normalization (default "none"), so off/on rows in
-        # the sampling-invariance sweeps are distinguishable in the tidy CSV.
+        # record the regularity normalization + graph substrate (defaults), so
+        # off/on and cross-graph rows are distinguishable in the tidy CSV.
         reg_norm = (extra.get("regularity_normalization", "none")
                     if extra else "none")
+        graph_algo = (extra.get("graph_algorithm", "umap") if extra else "umap")
+        cknn_w = int(extra.get("cknn_weighted", False)) if extra else 0
         for s, rec in zip(seeds, records):
             csv_rows.append(_severity_csv_row(
                 name, dim=dim, betti_sum=betti_sum,
@@ -908,7 +948,9 @@ def diagnose_severity_sweep(spec_name, *, knn, seeds, n_max_iter=250,
                 n_cover=ncov, n_points=n_points, measure_w=mw, reg_w=rw,
                 seed=s, rec=rec, extra_cols={"sweep": spec_name, "knob": knob,
                                              "knob_value": value,
-                                             "reg_norm": reg_norm}))
+                                             "reg_norm": reg_norm,
+                                             "graph_algo": graph_algo,
+                                             "cknn_weighted": cknn_w}))
     lines.append("")
     if csv_path is not None:
         _write_csv(csv_path, csv_rows)
@@ -1003,6 +1045,96 @@ def diagnose_early_stop_invariance(name, rstar, ns, *, knn, seeds, n_cover=None,
         ratio = (max(med_stops) / max(1.0, min(med_stops))) if med_stops else 0.0
         lines.append(f"| {reg_norm} | {criterion} | " + " | ".join(cells) +
                      f" | {ratio:.2f} |")
+    lines.append("")
+    if csv_path is not None:
+        _write_csv(csv_path, csv_rows)
+        lines.append(f"[tidy per-seed rows -> {csv_path}]\n")
+    return csv_rows
+
+
+# Families for the recovery scoreboard: the un-normalized default vs the two
+# per-edge normalized forms. Each family is (label, reg_norm, r_grid): the per-edge
+# value scale is manifold-dependent, so a single fixed r is unfair across manifolds
+# (it kills the small ones). Each family is swept over its r_grid PER dataset and
+# the best-r peak recovery is reported, giving per_edge its fairest per-dataset shot
+# (the steelman of "per_edge recovers adequately everywhere").
+_SCOREBOARD_FAMILIES = [
+    ("none", "none", (10.0,)),
+    ("per_edge", "per_edge", (0.1, 0.5, 2.0)),
+    ("per_edge_unit", "per_edge_unit", (0.1, 0.5, 2.0)),
+]
+
+
+def diagnose_recovery_scoreboard(datasets=None, families=None, *, knn, seeds,
+                                 n_max_iter=250, n_snapshots=12, csv_path=None,
+                                 lines):
+    """Recovery across the full recovering set, both metrics, per_edge vs none.
+
+    For each dataset (natural ``n_cover`` + preprocessing) and each family
+    (``none`` / ``per_edge`` / ``per_edge_unit``), sweep the family's ``r`` grid,
+    run the optimization evolution (early stop off) per seed, and record BOTH
+    topology metrics at the peak-recovery iterate: the homology-recovery quotient
+    and the bar-dominance (min over dimensions). Report the median-over-seeds at the
+    family's BEST ``r`` for that dataset (its fairest per-dataset shot), plus the
+    convergent (final) quotient. Writes a tidy per-(dataset, family, r, seed) CSV.
+    """
+    datasets = datasets or list(RECOVERING_FACTORS)
+    families = families or _SCOREBOARD_FAMILIES
+    lines.append(f"## Recovery scoreboard (recovering set, seeds={list(seeds)}, "
+                 f"natural n_cover, early stop off, best-r per dataset)\n")
+    lines.append("Both metrics at the PEAK-recovery iterate: rq = homology recovery "
+                 "quotient, bd = bar-dominance (min over dims); also convergent "
+                 "(final) rq. Each per-edge family is swept over its r grid and the "
+                 "best-r result is shown (r* in parens).\n")
+    header = "| dataset | d | " + " | ".join(
+        f"{lbl}: rq/bd (final) @r*" for lbl, _, _ in families) + " |"
+    lines.append(header)
+    lines.append("|---|---|" + "---|" * len(families))
+
+    csv_rows = []
+    for name in datasets:
+        ff = RECOVERING_FACTORS.get(name, {})
+        preprocess = ff.get("preprocess", True)
+        ncov = NATURAL_N_COVER.get(name, 52)
+        cells = []
+        dim = None
+        for lbl, reg_norm, r_grid in families:
+            best = None  # (median_peak, median_bd, median_final, r)
+            for r in r_grid:
+                extra = {"loss_weights": [1, 0, 0, r]}
+                if reg_norm != "none":
+                    extra["regularity_normalization"] = reg_norm
+                peaks, bds, finals = [], [], []
+                for s in seeds:
+                    ds = ds_mod.load(name, seed=s, preprocess=preprocess)
+                    dim = len(ds.target_betti) - 1
+                    ev = cd.optimization_evolution(
+                        ds.X, ds.target_betti, n_cover=ncov, knn=knn,
+                        random_state=s, n_snapshots=n_snapshots,
+                        n_max_iter=n_max_iter, extra=extra, field=ds.homology_field)
+                    rows = ev["rows"]
+                    recs = [rr["recovery_quotient"] for rr in rows]
+                    pk = int(np.argmax(recs))
+                    peaks.append(recs[pk])
+                    bds.append(rows[pk]["bar_dominance_min"])
+                    finals.append(recs[-1])
+                    csv_rows.append({
+                        "dataset": name, "intrinsic_dim": dim, "family": lbl,
+                        "reg_norm": reg_norm, "reg_w": r, "n_cover": ncov,
+                        "n_points": ds.n_points, "seed": s,
+                        "peak_recovery": recs[pk],
+                        "bar_dominance_peak": rows[pk]["bar_dominance_min"],
+                        "final_recovery": recs[-1]})
+                mp = float(np.median(peaks))
+                if best is None or mp > best[0]:
+                    best = (mp, float(np.median(bds)), float(np.median(finals)), r)
+            cells.append(f"{best[0]:.2f}/{best[1]:.1f} ({best[2]:.2f}) @{best[3]:g}")
+        lines.append(f"| {name} | {dim} | " + " | ".join(cells) + " |")
+    lines.append("")
+    lines.append("rq in [0,1] (fraction of filtration with exactly-correct Betti); "
+                 "bd >~2 = clear signal, ~1 = not recovered; final rq shows "
+                 "over-optimization (peak - final). Per-edge families show their "
+                 "best r per dataset (r*).")
     lines.append("")
     if csv_path is not None:
         _write_csv(csv_path, csv_rows)
@@ -1220,6 +1352,11 @@ def main(argv=None):
                              "regularity loss: MANIFOLD RSTAR N1 N2 ... where RSTAR "
                              "is the re-tuned per_edge regularity weight "
                              "(e.g. --early-stop-invariance torus 10 1500 3000 6000)")
+    parser.add_argument("--recovery-scoreboard", nargs="*", metavar="DATASET",
+                        help="recovery across the recovering set with BOTH metrics "
+                             "(quotient + bar-dominance), none vs per_edge vs "
+                             "per_edge_unit at one fixed balance; optional dataset "
+                             "list (default: the full recovering set)")
     parser.add_argument("--recovering-only", action="store_true",
                         help="(--overlap-law) restrict to the recovering homogeneous "
                              "subset (circle/sphere2/clifford_torus/sphere3), fast")
@@ -1361,6 +1498,18 @@ def main(argv=None):
                                        csv_path=csv_path, lines=lines)
         report = "\n".join(lines)
         (out_dir / f"report_early_stop_invariance_{esname}.md").write_text(report)
+        print(report)
+        print(f"\n[diagnostics written to {out_dir}]")
+        return
+
+    if args.recovery_scoreboard is not None:
+        datasets = args.recovery_scoreboard or None
+        csv_path = args.csv or (out_dir / "recovery_scoreboard.csv")
+        diagnose_recovery_scoreboard(datasets=datasets, knn=args.knn,
+                                     seeds=tuple(range(args.seeds)),
+                                     csv_path=csv_path, lines=lines)
+        report = "\n".join(lines)
+        (out_dir / "report_recovery_scoreboard.md").write_text(report)
         print(report)
         print(f"\n[diagnostics written to {out_dir}]")
         return
