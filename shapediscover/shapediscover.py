@@ -174,6 +174,14 @@ class ShapeDiscover(TransformerMixin, BaseEstimator):
         # over-sharpening that breaks inhomogeneous manifolds like the R^3 donut).
         regularity_weighting: str = "uniform",
         regularity_weighting_strength: float = 1.0,
+        # per-edge normalization of the regularity (Dirichlet) loss: "none"
+        # (default, historical) or "per_edge" (divide each edge penalty by
+        # d_ij**2, so it estimates |grad phi|**2). "per_edge" is the
+        # sampling-invariant form: the loss value is ~flat across the sample size
+        # n and the neighbor count k, and density-free at intrinsic dim 2. It is a
+        # local per-edge normalization, distinct from the refuted global
+        # density_normalize_power (÷ bandwidth**power).
+        regularity_normalization: str = "none",
         # base map onto the simplex: "softmax" (dense nerve) or "sparsemax"
         # (compact-support cover, sparse nerve)
         partition_of_unity_map: str = "softmax",
@@ -211,6 +219,7 @@ class ShapeDiscover(TransformerMixin, BaseEstimator):
         self.measure_weighting_strength = measure_weighting_strength
         self.regularity_weighting = regularity_weighting
         self.regularity_weighting_strength = regularity_weighting_strength
+        self.regularity_normalization = regularity_normalization
         self.partition_of_unity_map = partition_of_unity_map
         self.partition_of_unity_temperature = partition_of_unity_temperature
         self.inner_layer_widths = inner_layer_widths
@@ -573,6 +582,7 @@ class ShapeDiscover(TransformerMixin, BaseEstimator):
             density_normalize_power=self.density_normalize_power,
             measure_point_weights=getattr(self, "_measure_point_weights", None),
             regularity_point_weights=getattr(self, "_regularity_point_weights", None),
+            regularity_normalization=self.regularity_normalization,
         )
         if self.early_stop:
             if self.early_stop_criterion == "relative_loss":

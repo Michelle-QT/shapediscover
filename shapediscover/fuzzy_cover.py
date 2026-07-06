@@ -22,6 +22,7 @@ class FuzzyCoverLossFunction:
         density_normalize_power=0.0,
         measure_point_weights=None,
         regularity_point_weights=None,
+        regularity_normalization="none",
     ):
         # instance-local RNG for the stochastic loss sampling (no global side effect)
         self._rng = np.random.default_rng(random_state)
@@ -68,7 +69,7 @@ class FuzzyCoverLossFunction:
         if self._log:
             self._historical_losses = [[] for _ in range(number_of_losses + 1)]
 
-        coboundary_matrix_scipy, edge_weights_numpy = (
+        coboundary_matrix_scipy, edge_weights_numpy, edge_distances_numpy = (
             graph.coboundary_matrix_and_edge_weights()
         )
         self._coboundary_matrix = scipy_sparse_matrix_to_torch_sparse(
@@ -79,6 +80,34 @@ class FuzzyCoverLossFunction:
         )
         self._total_edge_weight = np.sum(edge_weights_numpy)
         self._adjacency_list = graph.efficient_adjacency_list()
+
+        # Per-edge (Dirichlet) normalization of the regularity loss. "none"
+        # (default) is the historical loss verbatim. "per_edge" divides each edge's
+        # smoothness penalty by d_ij**2, turning ``w_ij (phi_i - phi_j)**2`` into
+        # ``w_ij ((phi_i - phi_j) / d_ij)**2`` which estimates ``|grad phi|**2``;
+        # this is the sampling-invariant form (flat across n and k, density-free at
+        # intrinsic dim 2). It is a per-edge, local normalization, NOT the refuted
+        # global ``density_normalize_power`` (÷ bandwidth**power) which used a
+        # single scalar and overcorrected. Requires per-edge distances on the graph
+        # (build it with graph_from_pointcloud).
+        self._inv_edge_dist_sq = None
+        if regularity_normalization not in ("none", "per_edge"):
+            raise ValueError(
+                "regularity_normalization must be 'none' or 'per_edge'; "
+                f"got {regularity_normalization!r}"
+            )
+        if regularity_normalization == "per_edge":
+            if edge_distances_numpy is None:
+                raise ValueError(
+                    "regularity_normalization='per_edge' requires per-edge "
+                    "distances on the graph; build it with graph_from_pointcloud."
+                )
+            # clip to avoid division by zero on coincident points (rare); such
+            # edges carry ~no gradient signal anyway.
+            inv_sq = 1.0 / np.maximum(edge_distances_numpy, 1e-12) ** 2
+            self._inv_edge_dist_sq = torch.tensor(
+                inv_sq, requires_grad=False
+            ).to(torch.float32)
 
         # Optional curvature redistribution of the regularity (Dirichlet) loss:
         # multiply each edge's smoothness penalty by a per-edge weight, the mean of
@@ -191,6 +220,10 @@ class FuzzyCoverLossFunction:
     def _regularization_loss(self, pou):
         n_pou_functions = pou.shape[0]
         edge_penalty = torch.pow(pou @ self._coboundary_matrix.T, 2) * self._edge_weights
+        if self._inv_edge_dist_sq is not None:
+            # per-edge Dirichlet normalization: ÷ d_ij**2, so the penalty is
+            # w_ij ((phi_i - phi_j) / d_ij)**2 ~ w_ij |grad phi|**2 (see __init__).
+            edge_penalty = edge_penalty * self._inv_edge_dist_sq
         if self._regularity_edge_weight is not None:
             # curvature redistribution: reweight each edge (budget preserved)
             edge_penalty = edge_penalty * self._regularity_edge_weight

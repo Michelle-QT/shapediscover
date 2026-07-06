@@ -1,4 +1,5 @@
 from sklearn.neighbors import BallTree
+from sklearn.metrics.pairwise import paired_distances
 import scipy as sp
 import numpy as np
 import numba as nb
@@ -10,7 +11,7 @@ from sklearn.decomposition import TruncatedSVD
 class WeightedGraph:
     def __init__(
         self, adjacency_matrix, flat_neighbors=None, flat_neighbors_start_end=None,
-        bandwidth=None,
+        bandwidth=None, distance_matrix=None,
     ):
         """
         Assumptions:
@@ -21,19 +22,31 @@ class WeightedGraph:
         precomputed adjacency list (see ``efficient_adjacency_list``); when
         omitted it is derived from the adjacency matrix on first use.
 
-        ``bandwidth`` is a length scale of the neighborhood graph (the median
-        neighbor distance); it is used to make the Dirichlet-energy losses
-        (geometry, regularity) density-invariant by dividing by ``bandwidth**2``
-        (so ``mean((phi_a - phi_b)/h)**2`` estimates ``|grad phi|**2``). ``None``
-        when the graph was not built from a point cloud.
+        ``bandwidth`` is a single global length scale of the neighborhood graph
+        (the median neighbor distance); it is used by the refuted global
+        ``density_normalize_power`` knob (divide the Dirichlet energies by
+        ``bandwidth**power``). ``None`` when the graph was not built from a point
+        cloud.
+
+        ``distance_matrix`` optionally carries the *per-edge* distances ``d_ij``
+        (a scipy sparse matrix with the same sparsity as ``adjacency_matrix``).
+        Retaining them lets the regularity (Dirichlet) loss be normalized per
+        edge, ``sum_e w_e ((phi_i - phi_j) / d_ij)**2``, which estimates
+        ``|grad phi|**2`` and is the sampling-invariant (density-free at d=2)
+        form; see ``FuzzyCoverLossFunction(regularity_normalization="per_edge")``.
+        ``None`` when unavailable (e.g. a graph built without a point cloud).
         """
         self._adjacency_matrix = adjacency_matrix
         self.flat_neighbors_ = flat_neighbors
         self.flat_neighbors_start_end_ = flat_neighbors_start_end
         self._bandwidth = bandwidth
+        self._distance_matrix = distance_matrix
 
     def bandwidth(self):
         return self._bandwidth
+
+    def distance_matrix(self):
+        return self._distance_matrix
 
     def adjacency_matrix(self):
         return self._adjacency_matrix
@@ -45,6 +58,15 @@ class WeightedGraph:
     #    return self.adjacency_matrix().sum() / 2
 
     def coboundary_matrix_and_edge_weights(self):
+        """Return ``(coboundary_matrix, edge_weights, edge_distances)``.
+
+        Edges are the undirected pairs (each stored once, via the ``row < column``
+        convention), so ``edge_weights[e]`` and, when a ``distance_matrix`` was
+        provided, ``edge_distances[e]`` refer to the same edge as coboundary row
+        ``e``. ``edge_distances`` is ``None`` when no per-edge distances are
+        available. All three orderings share the single coo conversion below, so
+        they are aligned by construction.
+        """
 
         @nb.jit(nopython=True)
         def _weighted_coboundary_matrix_main_loop(
@@ -94,11 +116,23 @@ class WeightedGraph:
             edge_weights,
         )
 
+        # per-edge distances in the SAME edge order as edge_weights: the numba
+        # loop keeps the upper-triangle entries in coo array order, so the same
+        # boolean mask over the same coo yields the aligned distances.
+        edge_distances = None
+        if self._distance_matrix is not None:
+            upper = rows < columns
+            D = sp.sparse.csr_matrix(self._distance_matrix)
+            edge_distances = np.asarray(
+                D[rows[upper], columns[upper]]
+            ).ravel()
+
         return (
             sp.sparse.coo_matrix(
                 (coboundary_matrix_data, (coboundary_matrix_row, coboundary_matrix_col))
             ),
             edge_weights,
+            edge_distances,
         )
 
     def efficient_adjacency_list(self):
@@ -344,10 +378,24 @@ def graph_from_pointcloud(
             "the normalized Laplacian assumes none."
         )
 
+    # Per-edge distances d_ij on the final (symmetric) edge set, computed directly
+    # from the point coordinates in the graph's metric, so they are exact and
+    # uniform across the knn / umap / cknn constructions (each of which builds its
+    # adjacency differently). Kept on the graph for the per-edge regularity
+    # normalization; only read when that knob is on, so this is otherwise inert.
+    edge_coo = sp.sparse.coo_array(adjacency_matrix)
+    edge_dists = paired_distances(
+        pointcloud[edge_coo.row], pointcloud[edge_coo.col], metric=metric
+    )
+    distance_matrix = sp.sparse.coo_matrix(
+        (edge_dists, (edge_coo.row, edge_coo.col)), shape=(n_points, n_points)
+    ).tocsr()
+
     # Variable-degree graphs (cknn) have no uniform-stride flat adjacency list, so
     # let WeightedGraph derive it from the adjacency matrix on first use.
     if flat_neighbors is None:
-        return WeightedGraph(adjacency_matrix, bandwidth=bandwidth)
+        return WeightedGraph(adjacency_matrix, bandwidth=bandwidth,
+                             distance_matrix=distance_matrix)
 
     # the flat adjacency list is stored with a uniform stride of n_neighbors
     # NOTE: each vertex's knn block includes the vertex itself (at position 0)
@@ -367,5 +415,6 @@ def graph_from_pointcloud(
         flat_neighbors=flat_neighbors,
         flat_neighbors_start_end=flat_neighbors_start_end,
         bandwidth=bandwidth,
+        distance_matrix=distance_matrix,
     )
 

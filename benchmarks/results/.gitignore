@@ -10,6 +10,9 @@
 # Supporting committed study CSVs backing the public results page.
 !overlap_law_*.csv
 !preprocess_*.csv
+# Sampling-invariance (Idea A): the fixed-function loss-drift result backing the
+# n/k invariance claim, tracked as a deliverable.
+!sampling_drift_*.csv
 
 # Diagnostic reports / figures are regenerable scratch output.
 diagnostics/
