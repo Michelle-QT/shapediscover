@@ -1,0 +1,13 @@
+manifold,intrinsic_dim,betti_sum,aniso,curv,n_cover,n_points,measure_w,reg_w,seed,peak_iteration,peak_recovery,final_recovery,abs_severity,rel_severity,over_optimizes,n_active_peak,n_active_final,d_active,d_pr,d_strong_tri,d_strong_edge,strong_tri_peak,strong_tri_final,sweep,knob,knob_value,reg_norm
+clifford_torus,2,4,0,0,52,1500,1,1.0,0,220,0.044,0.026,0.018,0.40909090909090906,0,24,23,-1,-1.6440640914679072,-12,-9,46,34,clifford_nsweep_pe,n_points,1500,per_edge
+clifford_torus,2,4,0,0,52,1500,1,1.0,1,120,0.058,0.007,0.051000000000000004,0.8793103448275862,1,38,22,-16,-10.6499480882945,-114,-95,166,52,clifford_nsweep_pe,n_points,1500,per_edge
+clifford_torus,2,4,0,0,52,1500,1,1.0,2,220,0.033,0.0,0.033,1.0,0,26,22,-4,-1.7203119953387507,-10,-15,62,52,clifford_nsweep_pe,n_points,1500,per_edge
+clifford_torus,2,4,0,0,52,1500,1,1.0,3,80,0.051,0.003,0.047999999999999994,0.9411764705882353,0,40,20,-20,-17.623054951826678,-114,-113,148,34,clifford_nsweep_pe,n_points,1500,per_edge
+clifford_torus,2,4,0,0,52,3000,1,1.0,0,220,0.254,0.217,0.037000000000000005,0.1456692913385827,0,37,32,-5,-2.00938223835729,-32,-21,221,189,clifford_nsweep_pe,n_points,3000,per_edge
+clifford_torus,2,4,0,0,52,3000,1,1.0,1,240,0.266,0.251,0.015000000000000013,0.05639097744360907,0,30,30,0,-0.6008360739980354,-14,-8,197,183,clifford_nsweep_pe,n_points,3000,per_edge
+clifford_torus,2,4,0,0,52,3000,1,1.0,2,180,0.238,0.175,0.063,0.2647058823529412,1,39,33,-6,-4.689212796096115,-92,-53,289,197,clifford_nsweep_pe,n_points,3000,per_edge
+clifford_torus,2,4,0,0,52,3000,1,1.0,3,120,0.147,0.084,0.06299999999999999,0.4285714285714285,1,45,27,-18,-11.53007390086518,-198,-115,359,161,clifford_nsweep_pe,n_points,3000,per_edge
+clifford_torus,2,4,0,0,52,6000,1,1.0,0,250,0.303,0.303,0.0,0.0,0,49,49,0,0.0,0,0,543,543,clifford_nsweep_pe,n_points,6000,per_edge
+clifford_torus,2,4,0,0,52,6000,1,1.0,1,250,0.172,0.172,0.0,0.0,0,46,46,0,0.0,0,0,452,452,clifford_nsweep_pe,n_points,6000,per_edge
+clifford_torus,2,4,0,0,52,6000,1,1.0,2,250,0.08,0.08,0.0,0.0,0,43,43,0,0.0,0,0,534,534,clifford_nsweep_pe,n_points,6000,per_edge
+clifford_torus,2,4,0,0,52,6000,1,1.0,3,250,0.287,0.287,0.0,0.0,0,44,44,0,0.0,0,0,387,387,clifford_nsweep_pe,n_points,6000,per_edge

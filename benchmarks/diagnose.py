@@ -782,6 +782,51 @@ def _sweep_specs():
                        for n in (1500, 3000, 6000)]
     donut_nsweep_m4 = [(n, {"n": n}, True, {"loss_weights": [4, 0, 0, 10]}, 52)
                        for n in (1500, 3000, 6000)]
+    # --- Sampling-invariance Item 2 (recovery-invariance validation, Idea C) ---
+    # The per-edge normalized regularity loss (÷ d_ij**2, off by default) makes the
+    # loss VALUE n/k-flat, but its magnitude is ~100x the un-normalized loss AND
+    # manifold-scale dependent (torus ~160x, clifford ~150x, klein ~15x, rp2 ~400x,
+    # because it carries the embedding's length scale), so [1,0,0,10] is
+    # mis-weighted with the knob on. A naive loss-value scale-match (r=10/ratio) is
+    # REFUTED empirically: the ÷d_ij**2 also rescales the gradient (~x100), so the
+    # good operating point is not the value-matched weight. Re-tune the regularity
+    # weight empirically on the well-sampled donut (n=3000, where none clearly
+    # recovers), wide grid, then verify n-portability of the chosen r* below.
+    _pe = lambda r: {"loss_weights": [1, 0, 0, r],
+                     "regularity_normalization": "per_edge"}
+    _pe_grid = (0.06, 0.25, 1.0, 4.0, 10.0, 20.0)
+    donut_reg_peredge = [(r, {"n": 3000}, True, _pe(r), 52) for r in _pe_grid]
+    # The donut is NON-uniformly sampled; clifford_torus is its UNIFORM flat
+    # counterpart. per_edge's ÷d_ij**2 only bites where sampling is non-uniform, so
+    # clifford is the fair test of whether per_edge preserves recovery. klein/rp2
+    # are roughly uniform 2-manifolds (Z/2). preprocess=True throughout.
+    clifford_reg_peredge = [(r, {"n": 3000}, True, _pe(r), 52) for r in _pe_grid]
+    klein_reg_peredge = [(r, {"n": 3000}, True, _pe(r), 52) for r in _pe_grid]
+    rp2_reg_peredge = [(r, {"n": 2000}, True, _pe(r), 52) for r in _pe_grid]
+    # Recovery-vs-n portability (Item 2 core): does ONE balance hold across n with
+    # the knob ON, vs the un-normalized baseline whose effective measure/regularity
+    # balance SHIFTS with n (regularity_none drifts ∝1/n; regularity_pe is n-flat,
+    # so its balance is n-constant)? Per manifold: an n-sweep with the knob OFF
+    # ([1,0,0,10]) and ON (per_edge at the re-tuned r*). r* per manifold from the
+    # *_reg_peredge re-tune (best peak recovery over the r grid).
+    # best-peak per_edge weight per manifold from the *_reg_peredge re-tune (all
+    # far below the un-normalized ceiling: clifford 0.25 vs 0.63, donut 0.10 vs
+    # 0.52, rp2 0.18 vs 0.48, klein 0.03 vs 0.33).
+    _PE_RSTAR = {"torus": 0.25, "clifford_torus": 1.0,
+                 "klein_bottle": 4.0, "rp2": 1.0}   # from the re-tune
+    _nsweep_off = lambda ns, ncov, prep=True: [
+        (n, {"n": n}, prep, {"loss_weights": [1, 0, 0, 10]}, ncov) for n in ns]
+    _nsweep_pe = lambda ns, ncov, rstar, prep=True: [
+        (n, {"n": n}, prep, _pe(rstar), ncov) for n in ns]
+    _NS = (1500, 3000, 6000)
+    _NS_RP2 = (1000, 2000, 4000)
+    clifford_nsweep_off = _nsweep_off(_NS, 52)
+    clifford_nsweep_pe = _nsweep_pe(_NS, 52, _PE_RSTAR["clifford_torus"])
+    donut_nsweep_pe = _nsweep_pe(_NS, 52, _PE_RSTAR["torus"])
+    klein_nsweep_off = _nsweep_off(_NS, 52)
+    klein_nsweep_pe = _nsweep_pe(_NS, 52, _PE_RSTAR["klein_bottle"])
+    rp2_nsweep_off = _nsweep_off(_NS_RP2, 52)
+    rp2_nsweep_pe = _nsweep_pe(_NS_RP2, 52, _PE_RSTAR["rp2"])
     return {
         "donut_r2": ("torus", "r2", donut_r2),
         "donut_sampling": ("torus", "sampling", donut_sampling),
@@ -801,6 +846,18 @@ def _sweep_specs():
         "clifford_measure": ("clifford_torus", "measure_weight", clifford_measure),
         "donut_nsweep_m1": ("torus", "n_points", donut_nsweep_m1),
         "donut_nsweep_m4": ("torus", "n_points", donut_nsweep_m4),
+        "donut_reg_peredge": ("torus", "reg_weight_pe", donut_reg_peredge),
+        "clifford_reg_peredge": ("clifford_torus", "reg_weight_pe",
+                                 clifford_reg_peredge),
+        "klein_reg_peredge": ("klein_bottle", "reg_weight_pe", klein_reg_peredge),
+        "rp2_reg_peredge": ("rp2", "reg_weight_pe", rp2_reg_peredge),
+        "clifford_nsweep_off": ("clifford_torus", "n_points", clifford_nsweep_off),
+        "clifford_nsweep_pe": ("clifford_torus", "n_points", clifford_nsweep_pe),
+        "donut_nsweep_pe": ("torus", "n_points", donut_nsweep_pe),
+        "klein_nsweep_off": ("klein_bottle", "n_points", klein_nsweep_off),
+        "klein_nsweep_pe": ("klein_bottle", "n_points", klein_nsweep_pe),
+        "rp2_nsweep_off": ("rp2", "n_points", rp2_nsweep_off),
+        "rp2_nsweep_pe": ("rp2", "n_points", rp2_nsweep_pe),
     }
 
 
@@ -840,13 +897,112 @@ def diagnose_severity_sweep(spec_name, *, knn, seeds, n_max_iter=250,
         # record the actual loss weights when the sweep varies them
         mw = extra["loss_weights"][0] if extra and "loss_weights" in extra else 1
         rw = extra["loss_weights"][3] if extra and "loss_weights" in extra else 10
+        # record the regularity normalization (default "none"), so off/on rows in
+        # the sampling-invariance sweeps are distinguishable in the tidy CSV.
+        reg_norm = (extra.get("regularity_normalization", "none")
+                    if extra else "none")
         for s, rec in zip(seeds, records):
             csv_rows.append(_severity_csv_row(
                 name, dim=dim, betti_sum=betti_sum,
                 aniso=ff.get("aniso", 0), curv=ff.get("curv", 0),
                 n_cover=ncov, n_points=n_points, measure_w=mw, reg_w=rw,
                 seed=s, rec=rec, extra_cols={"sweep": spec_name, "knob": knob,
-                                             "knob_value": value}))
+                                             "knob_value": value,
+                                             "reg_norm": reg_norm}))
+    lines.append("")
+    if csv_path is not None:
+        _write_csv(csv_path, csv_rows)
+        lines.append(f"[tidy per-seed rows -> {csv_path}]\n")
+    return csv_rows
+
+
+def _fit_recovery_early_stop(name, *, n, n_cover, knn, seed, criterion, tol,
+                             extra=None, n_max_iter=250):
+    """Fit the REAL estimator with early stop ON; return (stop_iter, recovery).
+
+    Unlike :func:`_run_severity` (which forces ``early_stop=False`` to see the
+    whole iteration axis), this exercises the actual stopping rule, so it can test
+    whether a criterion halts at an ``n``-consistent iterate. ``stop_iter`` is the
+    number of optimization steps actually taken (``len(main_optimization_losses_)``);
+    recovery is the membership-filtration recovery of the *stopped* cover.
+    """
+    from shapediscover import ShapeDiscover
+
+    ds = ds_mod.load(name, seed=seed, n=n)
+    est = ShapeDiscover(
+        n_cover=n_cover, knn=knn, random_state=seed, n_max_iter=n_max_iter,
+        early_stop=True, early_stop_criterion=criterion, early_stop_tolerance=tol,
+        verbose=False, plot_loss_curve=False, **(extra or {}))
+    est.fit(ds.X)
+    # main_optimization_losses_ is a list of per-term series (one sub-list per loss
+    # term + the total); the total series (last entry) has one row per main-loop
+    # iteration, so its length is the number of steps actually taken before the
+    # early stop fired. (len(main_optimization_losses_) itself is the TERM count.)
+    total_series = est.main_optimization_losses_[-1]
+    stop_iter = len(total_series)
+    cover_internal = np.asarray(est.cover_).T  # (n_cover, n_points), p=inf final
+    rec = cd.filtration_recovery(cover_internal, ds.target_betti,
+                                 filtration="birth", field=ds.homology_field)
+    return stop_iter, rec["recovery_quotient"]
+
+
+def diagnose_early_stop_invariance(name, rstar, ns, *, knn, seeds, n_cover=None,
+                                   tol=1e-4, csv_path=None, lines):
+    """Idea C: is an early-stop rule ``n``-invariant once the loss is scale-correct?
+
+    The gradient-norm criterion is known ``n``-confounded (a denser sample
+    under-trains); the earlier refutation was measured on the *un-normalized* loss.
+    Re-test on top of the per-edge normalized regularity loss. For each ``n`` and
+    each ``(regularity_normalization, criterion)`` config, fit the real estimator
+    with early stop on and record the stop iteration and the stopped cover's
+    recovery, multi-seed. The invariance signal is a *flat* stop-iteration (and
+    recovery) across ``n``: reported as the spread (max/min ratio of the median
+    stop iteration) per config, so a smaller ratio = more ``n``-invariant.
+
+    ``rstar`` is the re-tuned per-edge regularity weight (from the
+    ``donut_reg_peredge`` sweep); ``none`` runs at the shipped ``[1,0,0,10]``.
+    """
+    ncov = n_cover or NATURAL_N_COVER.get(name, 52)
+    configs = [
+        ("none", "gradient", {"loss_weights": [1, 0, 0, 10]}),
+        ("none", "relative_loss", {"loss_weights": [1, 0, 0, 10]}),
+        ("per_edge", "gradient",
+         {"loss_weights": [1, 0, 0, rstar], "regularity_normalization": "per_edge"}),
+        ("per_edge", "relative_loss",
+         {"loss_weights": [1, 0, 0, rstar], "regularity_normalization": "per_edge"}),
+    ]
+    lines.append(f"## Early-stop invariance: {name} "
+                 f"(n_cover={ncov}, seeds={list(seeds)}, tol={tol}, "
+                 f"per_edge reg_w={rstar})\n")
+    lines.append("Idea C: does the stopping iterate stay put as n grows? "
+                 "stop_ratio = median stop-iter max/min across n "
+                 "(1.0 = perfectly n-invariant).\n")
+    lines.append("| reg_norm | criterion | " +
+                 " | ".join(f"n={n}: stop/rec" for n in ns) + " | stop_ratio |")
+    lines.append("|---|---|" + "---|" * (len(ns) + 1))
+
+    csv_rows = []
+    for reg_norm, criterion, extra in configs:
+        med_stops, med_recs, cells = [], [], []
+        for n in ns:
+            stops, recs = [], []
+            for s in seeds:
+                si, rq = _fit_recovery_early_stop(
+                    name, n=n, n_cover=ncov, knn=knn, seed=s,
+                    criterion=criterion, tol=tol, extra=extra)
+                stops.append(si)
+                recs.append(rq)
+                csv_rows.append({
+                    "manifold": name, "reg_norm": reg_norm, "criterion": criterion,
+                    "reg_w": rstar if reg_norm == "per_edge" else 10,
+                    "n_points": n, "n_cover": ncov, "seed": s,
+                    "stop_iter": si, "recovery": rq, "tol": tol})
+            med_stops.append(float(np.median(stops)))
+            med_recs.append(float(np.median(recs)))
+            cells.append(f"{np.median(stops):.0f}/{np.median(recs):.2f}")
+        ratio = (max(med_stops) / max(1.0, min(med_stops))) if med_stops else 0.0
+        lines.append(f"| {reg_norm} | {criterion} | " + " | ".join(cells) +
+                     f" | {ratio:.2f} |")
     lines.append("")
     if csv_path is not None:
         _write_csv(csv_path, csv_rows)
@@ -1059,6 +1215,11 @@ def main(argv=None):
                         help="contrast the iteration axis (early stop off) with the "
                              "n_points / early-stop axis: MANIFOLD N1 N2 ... "
                              "(e.g. --n-axis circle 400 800 1600 3200)")
+    parser.add_argument("--early-stop-invariance", nargs="+", metavar="ARG",
+                        help="Idea C: test early-stop n-invariance with the per-edge "
+                             "regularity loss: MANIFOLD RSTAR N1 N2 ... where RSTAR "
+                             "is the re-tuned per_edge regularity weight "
+                             "(e.g. --early-stop-invariance torus 10 1500 3000 6000)")
     parser.add_argument("--recovering-only", action="store_true",
                         help="(--overlap-law) restrict to the recovering homogeneous "
                              "subset (circle/sphere2/clifford_torus/sphere3), fast")
@@ -1186,6 +1347,20 @@ def main(argv=None):
                         seeds=tuple(range(args.seeds)), csv_path=csv_path, lines=lines)
         report = "\n".join(lines)
         (out_dir / f"report_n_axis_{nname}.md").write_text(report)
+        print(report)
+        print(f"\n[diagnostics written to {out_dir}]")
+        return
+
+    if args.early_stop_invariance:
+        esname, rstar_s, *vals = args.early_stop_invariance
+        rstar = float(rstar_s)
+        values = [int(v) for v in vals]
+        csv_path = args.csv or (out_dir / f"early_stop_invariance_{esname}.csv")
+        diagnose_early_stop_invariance(esname, rstar, values, knn=args.knn,
+                                       seeds=tuple(range(args.seeds)),
+                                       csv_path=csv_path, lines=lines)
+        report = "\n".join(lines)
+        (out_dir / f"report_early_stop_invariance_{esname}.md").write_text(report)
         print(report)
         print(f"\n[diagnostics written to {out_dir}]")
         return

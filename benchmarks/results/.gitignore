@@ -13,6 +13,9 @@
 # Sampling-invariance (Idea A): the fixed-function loss-drift result backing the
 # n/k invariance claim, tracked as a deliverable.
 !sampling_drift_*.csv
+# Sampling-invariance (item 2, Idea C): the early-stop n-invariance tables
+# backing the "per_edge does not rescue early stop" result, tracked deliverables.
+!early_stop_invariance_*.csv
 
 # Diagnostic reports / figures are regenerable scratch output.
 diagnostics/
